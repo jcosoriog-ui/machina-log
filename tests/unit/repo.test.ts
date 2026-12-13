@@ -50,6 +50,34 @@ describe('Repo', () => {
   });
 });
 
+describe('mantenimiento de datos', () => {
+  it('wipeAll borra todo físicamente y un respaldo previo se puede restaurar', async () => {
+    const v = await repo.saveVehicle(vehicleDraft);
+    await repo.saveFuelUp(fuelDraft(v.id, 1000));
+    const backup = JSON.parse(JSON.stringify(await exportBackup(repo, false)));
+    await repo.wipeAll();
+    expect(await repo.listVehicles(true)).toHaveLength(0);
+    expect(await repo.listFuelUps(true)).toHaveLength(0);
+    const res = await importBackup(repo, backup);
+    expect(res.added).toBe(2);
+    expect(await repo.listFuelUps()).toHaveLength(1);
+  });
+
+  it('purgeOrphanPhotos elimina solo fotos sin referencia', async () => {
+    const v = await repo.saveVehicle(vehicleDraft);
+    const used = await repo.savePhoto(new Blob(['a']));
+    const orphan = await repo.savePhoto(new Blob(['b']));
+    const fu = await repo.saveFuelUp({ ...fuelDraft(v.id, 1000), dashboardPhotoId: used });
+    expect(await repo.purgeOrphanPhotos()).toBe(1);
+    expect(await repo.getPhoto(orphan)).toBeUndefined();
+    expect(await repo.getPhoto(used)).toBeDefined();
+    // un registro con borrado lógico conserva su foto
+    await repo.deleteFuelUp(fu.id);
+    expect(await repo.purgeOrphanPhotos()).toBe(0);
+    expect(await repo.getPhoto(used)).toBeDefined();
+  });
+});
+
 describe('respaldo', () => {
   it('exporta e importa en otra base (ida y vuelta) incluyendo fotos', async () => {
     const v = await repo.saveVehicle(vehicleDraft);

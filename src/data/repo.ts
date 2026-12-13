@@ -1,4 +1,4 @@
-import { deleteOne, getAll, getOne, openDb, putOne } from './db';
+import { clearStore, deleteOne, getAll, getOne, openDb, putOne, STORES } from './db';
 import { newId, nowIso } from '../domain/id';
 import type { Entity, FuelUp, Maintenance, PhotoRecord, Settings, Vehicle } from '../domain/types';
 
@@ -83,6 +83,36 @@ export class Repo {
     const next = { ...(await this.getSettings()), ...patch };
     await putOne(this.db, 'meta', next, 'settings');
     return next;
+  }
+
+  /** Borrado físico de todo (reinicio completo). A diferencia del borrado lógico, un respaldo posterior sí puede restaurarlo. */
+  async wipeAll(): Promise<void> {
+    for (const store of STORES) await clearStore(this.db, store);
+  }
+
+  /**
+   * Elimina fotos que ningún registro referencia (reemplazadas, o de un guardado que falló).
+   * Los registros con borrado lógico conservan sus fotos.
+   */
+  async purgeOrphanPhotos(): Promise<number> {
+    const [fuel, maint, photos] = await Promise.all([this.listFuelUps(true), this.listMaintenance(true), this.listPhotos()]);
+    const used = new Set<string>();
+    for (const f of fuel) {
+      if (f.dashboardPhotoId) used.add(f.dashboardPhotoId);
+      if (f.receiptPhotoId) used.add(f.receiptPhotoId);
+    }
+    for (const m of maint) {
+      if (m.dashboardPhotoId) used.add(m.dashboardPhotoId);
+      if (m.invoicePhotoId) used.add(m.invoicePhotoId);
+    }
+    let removed = 0;
+    for (const p of photos) {
+      if (!used.has(p.id)) {
+        await this.deletePhoto(p.id);
+        removed++;
+      }
+    }
+    return removed;
   }
 
   /** Reemplazo directo de un registro ya construido (importación de respaldos). */

@@ -1,0 +1,243 @@
+// Prueba de punta a punta sobre el build de producción, emulando un iPhone 14 Pro Max (viewport/UA).
+// Uso: npm run build && npm run e2e   (SHOTS=/ruta/para/capturas opcional)
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'dist');
+const SHOTS = process.env.SHOTS;
+if (SHOTS) await mkdir(SHOTS, { recursive: true });
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.map': 'application/json' };
+const server = createServer(async (req, res) => {
+  try {
+    let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (p.endsWith('/')) p += 'index.html';
+    const body = await readFile(join(root, p));
+    res.writeHead(200, { 'content-type': MIME[extname(p)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end('no'); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await chromium.launch();
+const context = await browser.newContext({
+  viewport: { width: 430, height: 932 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true, locale: 'es-CL',
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  permissions: ['geolocation'], geolocation: { latitude: -33.45, longitude: -70.66 }, acceptDownloads: true,
+});
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
+
+let step = 0;
+const log = (m) => console.log(`  ✓ ${m}`);
+const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${String(++step).padStart(2, '0')}-${name}.png`), fullPage: true }); };
+const text = () => page.locator('#view').innerText();
+const tid = (id) => page.locator(`[data-testid="${id}"]`);
+
+// JPEG sintético (no es una foto real de ningún tablero)
+const jpeg = Buffer.from(await page.evaluate(() => {
+  const c = document.createElement('canvas'); c.width = 3000; c.height = 2000;
+  const x = c.getContext('2d'); x.fillStyle = '#222'; x.fillRect(0, 0, 3000, 2000); x.fillStyle = '#eee'; x.font = '300px sans-serif'; x.fillText('18151', 600, 1100);
+  return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+}).catch(() => ''), 'base64');
+
+await page.goto(BASE);
+await page.waitForSelector('[data-view="home"]');
+
+async function fillFuel({ vehicle, km, liters, amount, full = true, currency, country, fx, actual, ack, photo = true }) {
+  await page.goto(BASE + '#/fuel');
+  await page.waitForSelector('[data-view="fuel"]');
+  if (vehicle) await page.locator(`[data-view="fuel"] .chips[aria-label="Vehículo"] button[data-value]`, { hasText: vehicle }).first().click();
+  if (photo && jpeg.length) await tid('dash-input').setInputFiles({ name: 'tablero.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  if (country) await page.locator('.chips[aria-label="País"] button', { hasText: country }).click();
+  if (currency) await tid('currency').selectOption(currency);
+  await tid('odo').fill(String(km));
+  await tid('liters').fill(String(liters));
+  await tid('amount').fill(String(amount));
+  if (fx !== undefined) await tid('fx').fill(String(fx));
+  if (actual !== undefined) await tid('actual-clp').fill(String(actual));
+  if (!full) await tid('full').uncheck();
+  if (ack) await tid('ack-odo').check();
+}
+
+console.log('1. Vehículos');
+assert.match(await text(), /Empecemos agregando/);
+await shot('onboarding');
+for (const [name, kind] of [['Auto', 'auto'], ['Moto A', 'moto'], ['Moto B', 'moto']]) {
+  await page.goto(BASE + '#/vehicle/new');
+  await tid('v-name').fill(name);
+  await page.locator(`.chips[aria-label="Tipo"] button[data-value="${kind}"]`).click();
+  await tid('v-save').click();
+  await page.waitForSelector('[data-view="home"], [data-view="settings"]');
+}
+await page.goto(BASE + '#/vehicle/new');
+await tid('v-name').fill('moto a');
+await tid('v-save').click();
+assert.match(await text(), /Ya existe un vehículo/);
+log('3 vehículos creados; nombre duplicado rechazado');
+
+console.log('2. Cargas y rendimiento');
+await fillFuel({ vehicle: 'Auto', km: '84.210', liters: '40', amount: '52000' });
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+await fillFuel({ vehicle: 'Moto A', km: 18151, liters: '10,5', amount: '13650' });
+await shot('fuel-form-filled');
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+let t = await text();
+assert.match(t, /18\.151 km/);
+assert.match(t, /84\.210 km/);
+log('primeras cargas guardadas; el kilometraje aparece formateado');
+
+await fillFuel({ vehicle: 'Moto A', km: 18400, liters: '8,2', amount: '11000' });
+assert.match(await tid('summary').innerText(), /30,4 km\/L/); // 249 km / 8,2 L
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+t = await text();
+assert.match(t, /30,4 km\/L/);
+log('rendimiento 30,4 km/L calculado (249 km / 8,2 L), visible en la vista previa y en Inicio');
+
+console.log('3. Coherencia de kilometraje y sugerencia de vehículo');
+await page.goto(BASE + '#/fuel');
+await page.locator('.chips[aria-label="Vehículo"] button', { hasText: 'Auto' }).click();
+await tid('odo').fill('18.500');
+await tid('vehicle-hint').waitFor({ state: 'visible' });
+assert.match(await tid('vehicle-hint').innerText(), /Moto A/);
+await tid('switch-vehicle').click();
+assert.equal(await page.locator('.chips[aria-label="Vehículo"] button[aria-pressed="true"]').innerText(), 'Moto A');
+log('al teclear 18.500 con "Auto" seleccionado, sugiere Moto A y cambia con un toque');
+
+await fillFuel({ vehicle: 'Moto A', km: 18000, liters: 5, amount: 6000, photo: false });
+await tid('save').click();
+assert.match(await tid('error').innerText(), /Revisa el kilometraje/);
+assert.match(await tid('odo-warning').innerText(), /menor que el registro anterior/);
+await shot('odometer-warning');
+await tid('ack-odo').check();
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+log('un kilometraje menor se bloquea hasta confirmar explícitamente');
+
+console.log('4. Argentina: moneda, tipo de cambio y GPS simulado');
+await page.route('https://overpass-api.de/**', async (route) => {
+  const q = new URLSearchParams(route.request().postData() ?? '').get('data') ?? '';
+  const body = q.includes('is_in')
+    ? { elements: [{ type: 'area', tags: { 'ISO3166-1': 'AR', admin_level: '2' } }] }
+    : { elements: [{ type: 'node', lat: -33.45002, lon: -70.66002, tags: { amenity: 'fuel', name: 'YPF Ruta 7' } }, { type: 'way', center: { lat: -33.4503, lon: -70.6604 }, tags: { amenity: 'fuel', brand: 'Shell' } }] };
+  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+});
+await page.goto(BASE + '#/fuel');
+await page.locator('.chips[aria-label="Vehículo"] button', { hasText: 'Moto B' }).click();
+await tid('use-gps').click();
+await page.waitForFunction(() => document.querySelector('[data-testid="gps-status"]')?.textContent?.includes('YPF'));
+assert.equal(await tid('station').inputValue(), 'YPF Ruta 7');
+assert.equal(await tid('currency').inputValue(), 'ARS');
+assert.equal(await page.locator('.chips[aria-label="País"] button[aria-pressed="true"]').innerText(), 'Argentina');
+log('GPS simulado: detecta estación, país Argentina y moneda ARS');
+await tid('odo').fill('5300');
+await tid('liters').fill('12');
+await tid('amount').fill('30000');
+await tid('fx').fill('0,65');
+assert.match(await tid('clp-preview').innerText(), /≈ \$19\.500 CLP/);
+await shot('argentina-form');
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+await page.goto(BASE + '#/history');
+t = await text();
+assert.match(t, /30\.000 ARS/);
+assert.match(t, /\$19\.500/);
+log('monto en ARS convertido a $19.500 CLP y mostrado en el historial');
+
+await page.goto(BASE + '#/fuel');
+await page.locator('.chips[aria-label="Vehículo"] button', { hasText: 'Moto B' }).click();
+await page.locator('.chips[aria-label="País"] button', { hasText: 'Argentina' }).click();
+assert.equal(await tid('fx').inputValue(), '0,65'); // recuerda el último tipo de cambio
+await tid('odo').fill('5600'); await tid('liters').fill('10'); await tid('amount').fill('25000'); await tid('actual-clp').fill('17000');
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+await page.goto(BASE + '#/history');
+assert.match(await text(), /\$17\.000/);
+log('recuerda el tipo de cambio; el monto realmente cobrado ($17.000) manda sobre la conversión');
+
+console.log('5. Mantención y avisos');
+await page.goto(BASE + '#/maint');
+await page.locator('.chips[aria-label="Vehículo"] button', { hasText: 'Moto A' }).click();
+await tid('m-odo').fill('18400');
+await page.locator('.chips[aria-label="Tipo de trabajo"] button', { hasText: 'Cambio de aceite' }).click();
+await tid('m-cost').fill('45.000');
+await tid('m-workshop').fill('Taller Centro');
+await tid('m-next-km').fill('18900');
+await shot('maintenance-form');
+await tid('m-save').click(); await page.waitForSelector('[data-view="home"]');
+t = await text();
+assert.match(t, /Mantenciones por atender/i);
+assert.match(t, /Cambio de aceite/);
+assert.match(t, /Pronto/);
+await shot('home-with-due');
+log('mantención guardada; aviso "Pronto" porque faltan 500 km');
+
+console.log('6. Historial, edición y eliminación');
+await page.goto(BASE + '#/history');
+await shot('history');
+const rowsBefore = await page.locator('[data-testid="history-list"] li').count();
+await page.locator('[data-testid="history-list"] a[data-kind="maint"]').first().click();
+await page.waitForSelector('[data-view="maint"]');
+assert.equal(await tid('m-workshop').inputValue(), 'Taller Centro');
+await tid('m-delete').click();
+await page.locator('.overlay [data-confirm]').click();
+await page.waitForSelector('[data-view="history"]');
+assert.equal(await page.locator('[data-testid="history-list"] li').count(), rowsBefore - 1);
+log('editar abre el registro con sus datos; eliminar pide confirmación y lo quita');
+
+console.log('7. Respaldo, CSV y restauración');
+await page.goto(BASE + '#/settings');
+const dl = async (id) => { const [d] = await Promise.all([page.waitForEvent('download'), tid(id).click()]); return [d.suggestedFilename(), await readFile(await d.path(), 'utf8')]; };
+const [csvName, csv] = await dl('export-csv-fuel');
+assert.match(csvName, /^machina-cargas-.*\.csv$/);
+assert.ok(csv.startsWith('﻿fecha,vehiculo'));
+assert.match(csv, /Moto A,18151/);
+assert.match(csv, /ARS/);
+const [bkName, bk] = await dl('export-full');
+const backup = JSON.parse(bk);
+assert.equal(backup.app, 'machina-log');
+assert.ok(backup.fuelups.length >= 6);
+if (jpeg.length) assert.ok(backup.photos.length >= 1);
+log(`CSV (${csvName}) y respaldo completo (${backup.fuelups.length} cargas, ${backup.photos?.length ?? 0} fotos) descargados`);
+
+await tid('wipe').click(); await page.locator('.overlay [data-confirm]').click();
+await page.waitForSelector('[data-view="home"]');
+assert.match(await text(), /Empecemos agregando/);
+await page.goto(BASE + '#/settings');
+await tid('import-input').setInputFiles({ name: bkName, mimeType: 'application/json', buffer: Buffer.from(bk) });
+await page.waitForFunction(() => document.querySelector('[data-testid="backup-status"]')?.textContent?.includes('importado'));
+await page.goto(BASE + '#/');
+t = await text();
+assert.match(t, /18\.400 km/);
+assert.match(t, /84\.210 km/);
+log('tras borrar todo, la restauración recupera vehículos, cargas y kilometrajes');
+await shot('settings');
+
+console.log('8. Persistencia y modo sin conexión');
+await page.reload();
+await page.waitForSelector('[data-view="home"]');
+assert.match(await text(), /18\.400 km/);
+await page.evaluate(() => navigator.serviceWorker.ready);
+await page.reload(); // ya controlada por el service worker
+await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+await context.setOffline(true);
+await page.reload();
+await page.waitForSelector('[data-view="home"]');
+assert.match(await text(), /18\.400 km/);
+await page.goto(BASE + '#/history');
+assert.match(await text(), /Moto A/);
+await context.setOffline(false);
+log('los datos sobreviven a recargar y la app abre sin conexión (service worker)');
+
+assert.deepEqual(errors, [], `errores en consola:\n${errors.join('\n')}`);
+log('sin errores de consola ni excepciones');
+
+await browser.close();
+server.close();
+console.log('\nE2E OK');

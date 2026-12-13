@@ -54,6 +54,12 @@ export async function deleteOne(db: IDBDatabase, store: StoreName, key: string):
   await txDone(tx);
 }
 
+export async function clearStore(db: IDBDatabase, store: StoreName): Promise<void> {
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).clear();
+  await txDone(tx);
+}
+
 export function txDone(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
