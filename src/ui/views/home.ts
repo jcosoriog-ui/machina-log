@@ -4,6 +4,8 @@ import { computeDue } from '../../domain/maintenance';
 import { formatClp, formatKm, formatKmPerL, formatLiters } from '../../domain/numbers';
 import { fmtDate } from '../format';
 
+const BACKUP_REMINDER_DAYS = 30;
+
 export async function homeView(): Promise<HTMLElement> {
   const vehicles = activeVehicles();
   const root = h('div', { 'data-view': 'home' }, h('h1', null, 'Machina Log'));
@@ -29,6 +31,18 @@ export async function homeView(): Promise<HTMLElement> {
       h('a', { class: 'btn', href: '#/maint', 'data-testid': 'go-maint' }, icon('wrench'), 'Registrar mantención'),
     ),
   );
+
+  const records = data.fuelups.length + data.maint.length;
+  const last = data.settings.lastBackupAt;
+  const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86_400_000) : undefined;
+  if (records >= 5 && (days === undefined || days >= BACKUP_REMINDER_DAYS)) {
+    root.append(
+      h('a', { class: 'notice warn', href: '#/settings', style: 'display:block; text-decoration:none', 'data-testid': 'backup-reminder' },
+        days === undefined
+          ? 'Tus datos viven solo en este teléfono y aún no tienes un respaldo. Toca para hacerlo.'
+          : `Hace ${days} días que no haces un respaldo. Toca para hacerlo.`),
+    );
+  }
 
   const kmMap = lastKmMap();
   const currentKm = new Map<string, number>();

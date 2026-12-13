@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Repo } from '../../src/data/repo';
-import { exportBackup, importBackup, validateBackup } from '../../src/data/backup';
+import { exportBackup, importBackup, isValidRecord, validateBackup } from '../../src/data/backup';
 
 let seq = 0;
 let repo: Repo;
@@ -109,6 +109,28 @@ describe('respaldo', () => {
     expect(res.updated).toBe(1);
     expect((await repo.listVehicles())[0]!.name).toBe('Renombrada');
     expect(v.id).toBe((await repo.listVehicles())[0]!.id);
+  });
+
+  it('omite registros mal formados sin romper el resto y anota la fecha del respaldo', async () => {
+    const v = await repo.saveVehicle(vehicleDraft);
+    const good = await repo.saveFuelUp(fuelDraft(v.id, 1000));
+    const backup = JSON.parse(JSON.stringify(await exportBackup(repo, false)));
+    const other = await Repo.open(`test-${++seq}`);
+    backup.fuelups.push({ id: 'x1', createdAt: 'a', updatedAt: 'b', vehicleId: v.id }); // faltan campos
+    backup.fuelups.push({ ...good, id: 'x2', odometerKm: 'mucho' }); // tipo incorrecto
+    backup.vehicles.push(null);
+    const res = await importBackup(other, backup);
+    expect(res.added).toBe(2);
+    expect(res.skipped).toBe(3);
+    expect(await other.listFuelUps()).toHaveLength(1);
+    expect((await other.getSettings()).lastBackupAt).toBeTruthy();
+  });
+
+  it('isValidRecord exige id, fechas y campos propios del tipo', () => {
+    expect(isValidRecord('vehicles', { id: 'a', createdAt: 'x', updatedAt: 'x', name: 'M', kind: 'moto', active: true })).toBe(true);
+    expect(isValidRecord('vehicles', { id: 'a', createdAt: 'x', updatedAt: 'x', name: 'M', kind: 'bici', active: true })).toBe(false);
+    expect(isValidRecord('maintenance', { id: 'a', createdAt: 'x', updatedAt: 'x', vehicleId: 'v', at: 't', odometerKm: 1, kind: 'Frenos', costClp: 0 })).toBe(true);
+    expect(isValidRecord('maintenance', undefined)).toBe(false);
   });
 
   it('rechaza archivos que no son respaldos', () => {

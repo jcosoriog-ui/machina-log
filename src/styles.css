@@ -35,6 +35,8 @@ a { color: var(--accent); }
 #tabs a svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #tabs a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 
+svg.icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
 /* controles */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .card + .card { margin-top: 12px; }

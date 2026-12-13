@@ -84,6 +84,8 @@ export interface PhotoRecord {
 export interface Settings {
   lastVehicleId?: string;
   lastCountry?: CountryCode;
+  /** Último respaldo exportado o restaurado (ISO). */
+  lastBackupAt?: string;
   /** Último tipo de cambio usado por moneda (CLP por unidad). */
   lastFx: Record<string, number>;
 }

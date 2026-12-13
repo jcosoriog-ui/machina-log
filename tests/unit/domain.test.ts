@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDecimal, parseInteger, formatKm, formatKmPerL, formatClp } from '../../src/domain/numbers';
+import { parseDecimal, parseInteger, parseKm, formatKm, formatKmPerL, formatClp } from '../../src/domain/numbers';
 import { computeClp, pricePerLiter } from '../../src/domain/money';
 import { computeEconomy } from '../../src/domain/fuel';
 import { checkOdometer, lastKnownKm, suggestVehicleForKm } from '../../src/domain/vehicles';
@@ -43,6 +43,18 @@ describe('números', () => {
     expect(parseInteger('18,151')).toBe(18151);
     expect(parseInteger('')).toBeUndefined();
     expect(parseInteger('12a')).toBeUndefined();
+  });
+  it('parseKm distingue miles de decimales', () => {
+    expect(parseKm('18151')).toBe(18151);
+    expect(parseKm('18.151')).toBe(18151);
+    expect(parseKm('18,151')).toBe(18151);
+    expect(parseKm('1.234.567')).toBe(1234567);
+    expect(parseKm('18151.5')).toBe(18152); // no debe leerse como 181.515
+    expect(parseKm('18151,4')).toBe(18151);
+    expect(parseKm(' 84 210 ')).toBe(84210);
+    expect(parseKm('')).toBeUndefined();
+    expect(parseKm('-5')).toBeUndefined();
+    expect(parseKm('abc')).toBeUndefined();
   });
   it('formatea en es-CL', () => {
     expect(formatKm(18151)).toBe('18.151 km');
@@ -152,6 +164,9 @@ describe('vehículos y kilometraje', () => {
     expect(checkOdometer('ma', '2026-02-01T10:00:00.000Z', 17900, f, [])?.kind).toBe('lower_than_previous');
     expect(checkOdometer('ma', '2026-02-01T10:00:00.000Z', 18600, f, [])?.kind).toBe('higher_than_next');
     expect(checkOdometer('ma', '2026-04-01T10:00:00.000Z', 18400, f, [])?.kind).toBe('lower_than_previous');
+    // un salto enorme pide confirmación (típico error de tecleo o de lectura)
+    expect(checkOdometer('ma', '2026-04-01T10:00:00.000Z', 18500 + 5001, f, [])?.kind).toBe('big_jump');
+    expect(checkOdometer('ma', '2026-04-01T10:00:00.000Z', 18500 + 5000, f, [])).toBeUndefined();
     // al editar un registro, no se compara consigo mismo
     expect(checkOdometer('ma', f[1]!.at, 18500, f, [], f[1]!.id)).toBeUndefined();
   });

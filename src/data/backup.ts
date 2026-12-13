@@ -76,6 +76,26 @@ export function validateBackup(x: unknown): Backup {
   return b as Backup;
 }
 
+const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0;
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+type StoreKey = 'vehicles' | 'fuelups' | 'maintenance';
+const VALID: Record<StoreKey, (r: Record<string, unknown>) => boolean> = {
+  vehicles: (r) => isStr(r['name']) && (r['kind'] === 'auto' || r['kind'] === 'moto') && typeof r['active'] === 'boolean',
+  fuelups: (r) =>
+    isStr(r['vehicleId']) && isStr(r['at']) && isNum(r['odometerKm']) && isNum(r['liters']) && isNum(r['amountClp']) &&
+    isNum(r['amountOriginal']) && isNum(r['fxRate']) && isStr(r['currency']) && typeof r['fullTank'] === 'boolean',
+  maintenance: (r) =>
+    isStr(r['vehicleId']) && isStr(r['at']) && isNum(r['odometerKm']) && isStr(r['kind']) && isNum(r['costClp']),
+};
+
+/** Un registro importado debe tener la forma esperada; si no, las pantallas podrían romperse. */
+export function isValidRecord(store: StoreKey, rec: unknown): rec is Entity {
+  if (!rec || typeof rec !== 'object') return false;
+  const r = rec as Record<string, unknown>;
+  return isStr(r['id']) && isStr(r['createdAt']) && isStr(r['updatedAt']) && VALID[store](r);
+}
+
 /** Fusiona por id: gana el registro con `updatedAt` más reciente. Nunca borra nada local. */
 export async function importBackup(repo: Repo, raw: unknown): Promise<ImportResult> {
   const backup = validateBackup(raw);
@@ -84,7 +104,7 @@ export async function importBackup(repo: Repo, raw: unknown): Promise<ImportResu
   const merge = async (store: 'vehicles' | 'fuelups' | 'maintenance', incoming: Entity[], current: Entity[]) => {
     const byId = new Map(current.map((r) => [r.id, r]));
     for (const rec of incoming) {
-      if (!rec || typeof rec.id !== 'string') {
+      if (!isValidRecord(store, rec)) {
         result.skipped++;
         continue;
       }
@@ -113,5 +133,6 @@ export async function importBackup(repo: Repo, raw: unknown): Promise<ImportResu
       result.photos++;
     }
   }
+  await repo.patchSettings({ lastBackupAt: new Date().toISOString() });
   return result;
 }

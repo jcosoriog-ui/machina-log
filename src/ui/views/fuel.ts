@@ -4,11 +4,12 @@ import { go } from '../router';
 import { photoField } from '../photo';
 import { computeEconomy } from '../../domain/fuel';
 import { computeClp, pricePerLiter } from '../../domain/money';
-import { formatClp, formatKm, formatKmPerL, parseDecimal, parseInteger } from '../../domain/numbers';
+import { formatClp, formatKm, formatKmPerL, parseDecimal, parseInteger, parseKm } from '../../domain/numbers';
+import { odometerIssueMessage } from '../odometer';
 import { checkOdometer, suggestVehicleForKm } from '../../domain/vehicles';
 import { defaultCurrencyFor, lookupPlace, type Station } from '../../domain/place';
 import type { CountryCode, FuelUp } from '../../domain/types';
-import { fmtDateTime, fromLocalInput, toLocalInput } from '../format';
+import { fromLocalInput, toLocalInput } from '../format';
 
 const COUNTRIES: { value: CountryCode; label: string }[] = [
   { value: 'CL', label: 'Chile' },
@@ -83,7 +84,7 @@ export async function fuelView(id?: string): Promise<HTMLElement> {
 
   // ---- cálculo en vivo ----
   const read = () => ({
-    km: parseInteger(odo.value),
+    km: parseKm(odo.value),
     l: parseDecimal(liters.value),
     amt: parseDecimal(amount.value),
     rate: curCode() === 'CLP' ? 1 : parseDecimal(fx.value),
@@ -117,9 +118,7 @@ export async function fuelView(id?: string): Promise<HTMLElement> {
       const at = fromLocalInput(when.value) ?? new Date().toISOString();
       const issue = checkOdometer(vId, at, km, data.fuelups, data.maint, existing?.id);
       if (issue) {
-        warnMsg = issue.kind === 'lower_than_previous'
-          ? `El kilometraje es menor que el registro anterior (${formatKm(issue.otherKm)}, ${fmtDateTime(issue.otherAt)}).`
-          : `El kilometraje es mayor que un registro posterior (${formatKm(issue.otherKm)}, ${fmtDateTime(issue.otherAt)}).`;
+        warnMsg = odometerIssueMessage(issue, km);
         warnKey = warnMsg;
       }
       hint = suggestVehicleForKm(vehicleOptions, kmMap, vId, km);

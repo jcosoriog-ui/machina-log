@@ -133,6 +133,6 @@ const ICONS: Record<string, string> = {
 };
 export function icon(name: keyof typeof ICONS): SVGElement {
   const span = document.createElement('span');
-  span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+  span.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
   return span.firstElementChild as SVGElement;
 }

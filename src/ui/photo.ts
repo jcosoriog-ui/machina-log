@@ -57,6 +57,8 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
 
   const box = h('div', { class: 'photo-box' });
   const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', 'data-testid': `${testId}-input` });
+  // Sin `capture`, iOS ofrece la galería (útil para una foto sacada antes, en la bomba).
+  const gallery = h('input', { type: 'file', accept: 'image/*', 'data-testid': `${testId}-gallery` });
 
   const render = async () => {
     box.replaceChildren();
@@ -67,8 +69,8 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
       if (rec) src = objectUrl(rec.blob);
     }
     const thumb = src ? h('img', { src, alt: label }) : h('div', { class: 'photo-empty' }, 'Sin foto');
-    const pick = h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, icon('camera'), src ? 'Cambiar' : label);
-    const actions: Node[] = [pick];
+    const pick = h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, icon('camera'), src ? 'Otra foto' : 'Tomar foto');
+    const actions: Node[] = [pick, h('button', { type: 'button', onclick: () => gallery.click() }, 'Galería')];
     if (src) {
       actions.push(
         h('button', { type: 'button', onclick: () => { pending = undefined; removed = true; void render(); } }, 'Quitar'),
@@ -77,18 +79,20 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
     box.append(thumb, h('div', { class: 'row wrap' }, ...actions));
   };
 
-  input.addEventListener('change', async () => {
-    const f = input.files?.[0];
-    if (!f) return;
-    pending = await compressImage(f);
-    removed = false;
-    input.value = '';
-    await render();
-  });
+  for (const el of [input, gallery]) {
+    el.addEventListener('change', async () => {
+      const f = el.files?.[0];
+      if (!f) return;
+      pending = await compressImage(f);
+      removed = false;
+      el.value = '';
+      await render();
+    });
+  }
   void render();
 
   return {
-    el: h('div', { class: 'field' }, h('span', { class: 'label' }, label), box, input),
+    el: h('div', { class: 'field' }, h('span', { class: 'label' }, label), box, input, gallery),
     hasPhoto: () => !!pending || (!!currentId && !removed),
     async commit(r) {
       if (pending) {

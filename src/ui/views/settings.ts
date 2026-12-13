@@ -2,6 +2,7 @@ import { confirmDialog, h, toast } from '../dom';
 import { allPerFill, data, getRepo, reload } from '../state';
 import { exportBackup, importBackup } from '../../data/backup';
 import { fuelUpsToCsv, maintenanceToCsv } from '../../domain/csv';
+import { fmtDateTime } from '../format';
 
 export const APP_VERSION = '0.1.0';
 
@@ -63,20 +64,26 @@ export async function settingsView(): Promise<HTMLElement> {
       importInput.value = '';
     }
   });
-  const share = async (file: File, label: string) => {
+  const share = async (file: File, label: string, isBackup = false) => {
     const r = await shareOrDownload(file);
-    if (r !== 'cancelled') status.textContent = `${label}: ${r === 'shared' ? 'compartido' : 'descargado'} (${file.name}).`;
+    if (r === 'cancelled') return;
+    status.textContent = `${label}: ${r === 'shared' ? 'compartido' : 'descargado'} (${file.name}).`;
+    if (isBackup) {
+      await repo.patchSettings({ lastBackupAt: new Date().toISOString() });
+      await reload();
+    }
   };
   root.append(
     h('div', { class: 'card stack' },
       h('p', { class: 'small muted' }, 'La app guarda todo en este teléfono. Haz respaldos de vez en cuando y guárdalos en Archivos o iCloud Drive.'),
+      h('p', { class: 'small', 'data-testid': 'last-backup' }, data.settings.lastBackupAt ? `Último respaldo: ${fmtDateTime(data.settings.lastBackupAt)}` : 'Aún no has hecho un respaldo.'),
       h('button', { class: 'btn-primary btn-block', 'data-testid': 'export-full', onclick: async () => {
         const b = await exportBackup(repo, true);
-        await share(new File([JSON.stringify(b)], `machina-respaldo-completo-${stamp()}.json`, { type: 'application/json' }), 'Respaldo completo');
+        await share(new File([JSON.stringify(b)], `machina-respaldo-completo-${stamp()}.json`, { type: 'application/json' }), 'Respaldo completo', true);
       } }, 'Respaldo completo (con fotos)'),
       h('button', { class: 'btn-block', 'data-testid': 'export-light', onclick: async () => {
         const b = await exportBackup(repo, false);
-        await share(new File([JSON.stringify(b)], `machina-respaldo-${stamp()}.json`, { type: 'application/json' }), 'Respaldo ligero');
+        await share(new File([JSON.stringify(b)], `machina-respaldo-${stamp()}.json`, { type: 'application/json' }), 'Respaldo ligero', true);
       } }, 'Respaldo ligero (sin fotos)'),
       h('button', { class: 'btn-block', 'data-testid': 'import-btn', onclick: () => importInput.click() }, 'Importar respaldo'),
       importInput,

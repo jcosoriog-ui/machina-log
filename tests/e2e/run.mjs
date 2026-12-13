@@ -84,6 +84,9 @@ await tid('v-name').fill('moto a');
 await tid('v-save').click();
 assert.match(await text(), /Ya existe un vehículo/);
 log('3 vehículos creados; nombre duplicado rechazado');
+await page.goto(BASE + '#/fuel');
+assert.equal(await tid('dash-gallery').count(), 1);
+assert.equal(await tid('dash-input').getAttribute('capture'), 'environment');
 
 console.log('2. Cargas y rendimiento');
 await fillFuel({ vehicle: 'Auto', km: '84.210', liters: '40', amount: '52000' });
@@ -112,6 +115,15 @@ assert.match(await tid('vehicle-hint').innerText(), /Moto A/);
 await tid('switch-vehicle').click();
 assert.equal(await page.locator('.chips[aria-label="Vehículo"] button[aria-pressed="true"]').innerText(), 'Moto A');
 log('al teclear 18.500 con "Auto" seleccionado, sugiere Moto A y cambia con un toque');
+
+await page.goto(BASE + '#/fuel');
+await page.locator('.chips[aria-label="Vehículo"] button', { hasText: 'Moto A' }).click();
+await tid('odo').fill('30000');
+await tid('odo-warning').waitFor({ state: 'visible' });
+assert.match(await tid('odo-warning').innerText(), /11\.600 km más que el registro anterior/);
+await tid('odo').fill('18400,5'); // decimal: se interpreta como 18.401, no 184.005 (que dispararía el aviso de salto)
+await page.waitForFunction(() => !document.querySelector('[data-testid="odo-warning"]'));
+log('un salto de +11.600 km pide confirmar; "18400,5" se lee como 18.401 y no como 184.005');
 
 await fillFuel({ vehicle: 'Moto A', km: 18000, liters: 5, amount: 6000, photo: false });
 await tid('save').click();
@@ -192,7 +204,10 @@ assert.equal(await page.locator('[data-testid="history-list"] li').count(), rows
 log('editar abre el registro con sus datos; eliminar pide confirmación y lo quita');
 
 console.log('7. Respaldo, CSV y restauración');
+await page.goto(BASE + '#/');
+assert.ok(await tid('backup-reminder').isVisible(), 'debe recordar el respaldo con 5+ registros');
 await page.goto(BASE + '#/settings');
+assert.match(await tid('last-backup').innerText(), /Aún no has hecho un respaldo/);
 const dl = async (id) => { const [d] = await Promise.all([page.waitForEvent('download'), tid(id).click()]); return [d.suggestedFilename(), await readFile(await d.path(), 'utf8')]; };
 const [csvName, csv] = await dl('export-csv-fuel');
 assert.match(csvName, /^machina-cargas-.*\.csv$/);
@@ -204,6 +219,10 @@ const backup = JSON.parse(bk);
 assert.equal(backup.app, 'machina-log');
 assert.ok(backup.fuelups.length >= 6);
 if (jpeg.length) assert.ok(backup.photos.length >= 1);
+await page.goto(BASE + '#/');
+assert.equal(await page.locator('[data-testid="backup-reminder"]').count(), 0);
+await page.goto(BASE + '#/settings');
+log('el recordatorio de respaldo aparece y desaparece al respaldar');
 log(`CSV (${csvName}) y respaldo completo (${backup.fuelups.length} cargas, ${backup.photos?.length ?? 0} fotos) descargados`);
 
 await tid('wipe').click(); await page.locator('.overlay [data-confirm]').click();

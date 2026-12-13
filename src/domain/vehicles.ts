@@ -57,8 +57,11 @@ export function suggestVehicleForKm(
   return undefined;
 }
 
+/** Salto de kilometraje a partir del cual se pide confirmar (suele ser un error de tecleo o de lectura). */
+export const BIG_JUMP_KM = 5000;
+
 export interface OdometerIssue {
-  kind: 'lower_than_previous' | 'higher_than_next';
+  kind: 'lower_than_previous' | 'higher_than_next' | 'big_jump';
   otherKm: number;
   otherAt: string;
 }
@@ -84,5 +87,6 @@ export function checkOdometer(
   }
   if (prev && km < prev.odometerKm) return { kind: 'lower_than_previous', otherKm: prev.odometerKm, otherAt: prev.at };
   if (next && km > next.odometerKm) return { kind: 'higher_than_next', otherKm: next.odometerKm, otherAt: next.at };
+  if (prev && km - prev.odometerKm > BIG_JUMP_KM) return { kind: 'big_jump', otherKm: prev.odometerKm, otherAt: prev.at };
   return undefined;
 }

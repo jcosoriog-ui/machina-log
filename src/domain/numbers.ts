@@ -40,6 +40,18 @@ export function parseInteger(input: string): number | undefined {
   return Number.isSafeInteger(n) ? n : undefined;
 }
 
+/**
+ * Kilometraje. "18.151" o "18,151" son miles; "18151.5" es un decimal y se redondea.
+ * (Con parseInteger, "18151.5" se leería como 181.515 km.)
+ */
+export function parseKm(input: string): number | undefined {
+  const s = input.trim().replace(/\s/g, '');
+  if (!s) return undefined;
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return parseInteger(s);
+  const n = parseDecimal(s);
+  return n === undefined ? undefined : Math.round(n);
+}
+
 const nf0 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

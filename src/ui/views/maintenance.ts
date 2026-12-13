@@ -2,10 +2,11 @@ import { chipGroup, confirmDialog, field, h, renderKeyed, toast } from '../dom';
 import { activeVehicles, data, defaultVehicleId, getRepo, lastKmMap, reload, vehicleById } from '../state';
 import { go } from '../router';
 import { photoField } from '../photo';
-import { formatClp, formatKm, parseInteger } from '../../domain/numbers';
+import { formatClp, formatKm, parseInteger, parseKm } from '../../domain/numbers';
+import { odometerIssueMessage } from '../odometer';
 import { checkOdometer, suggestVehicleForKm } from '../../domain/vehicles';
 import { MAINTENANCE_KINDS, type MaintenanceKind } from '../../domain/types';
-import { fmtDateTime, fromLocalInput, toLocalInput } from '../format';
+import { fromLocalInput, toLocalInput } from '../format';
 
 export async function maintenanceView(id?: string): Promise<HTMLElement> {
   const repo = getRepo();
@@ -37,7 +38,7 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
   const errorBox = h('div', { class: 'notice bad', hidden: true, role: 'alert', 'data-testid': 'm-error' });
 
   function update() {
-    const km = parseInteger(odo.value);
+    const km = parseKm(odo.value);
     const vId = vehicle.get();
     const kmMap = lastKmMap();
     const last = vId ? kmMap.get(vId) : undefined;
@@ -48,9 +49,7 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
       const at = fromLocalInput(when.value) ?? new Date().toISOString();
       const issue = checkOdometer(vId, at, km, data.fuelups, data.maint, existing?.id);
       if (issue) {
-        warnMsg = issue.kind === 'lower_than_previous'
-          ? `El kilometraje es menor que el registro anterior (${formatKm(issue.otherKm)}, ${fmtDateTime(issue.otherAt)}).`
-          : `El kilometraje es mayor que un registro posterior (${formatKm(issue.otherKm)}, ${fmtDateTime(issue.otherAt)}).`;
+        warnMsg = odometerIssueMessage(issue, km);
       }
       hint = suggestVehicleForKm(vehicleOptions, kmMap, vId, km);
     }
@@ -72,7 +71,7 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
   const quickNext = h('div', { class: 'chips', style: 'margin-top:8px' },
     ...[3000, 5000, 10000].map((n) => h('button', {
       type: 'button', class: 'chip', onclick: () => {
-        const km = parseInteger(odo.value);
+        const km = parseKm(odo.value);
         if (km !== undefined) nextKm.value = String(km + n);
       },
     }, `+${n.toLocaleString('es-CL')} km`)),
@@ -83,11 +82,11 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
     const fail = (m: string) => { errorBox.textContent = m; errorBox.hidden = false; errorBox.scrollIntoView({ block: 'center' }); };
     errorBox.hidden = true;
     const vId = vehicle.get();
-    const km = parseInteger(odo.value);
+    const km = parseKm(odo.value);
     const at = fromLocalInput(when.value);
     const k = kind.get();
     const c = cost.value.trim() ? parseInteger(cost.value) : 0;
-    const nk = nextKm.value.trim() ? parseInteger(nextKm.value) : undefined;
+    const nk = nextKm.value.trim() ? parseKm(nextKm.value) : undefined;
     if (!vId) return fail('Elige el vehículo.');
     if (km === undefined || km <= 0) return fail('Ingresa el kilometraje del tablero.');
     if (!at) return fail('La fecha no es válida.');

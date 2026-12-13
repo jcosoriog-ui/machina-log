@@ -29,7 +29,7 @@ export async function historyView(): Promise<HTMLElement> {
     const rows: Row[] = [
       ...fuel.map((rec) => ({ kind: 'fuel' as const, at: rec.at, rec })),
       ...maint.map((rec) => ({ kind: 'maint' as const, at: rec.at, rec })),
-    ].sort((a, b) => b.at.localeCompare(a.at));
+    ].sort((a, b) => b.at.localeCompare(a.at) || b.rec.odometerKm - a.rec.odometerKm);
 
     // Resumen del filtro
     summary.replaceChildren();
