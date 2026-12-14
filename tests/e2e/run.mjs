@@ -35,7 +35,8 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
+// Tesseract escribe avisos informativos ("Estimating resolution as…") por stderr; no son errores.
+page.on('console', (m) => { if (m.type() === 'error' && !/^Estimating resolution as \d+$/.test(m.text())) errors.push(`console.error: ${m.text()}`); });
 
 let step = 0;
 const log = (m) => console.log(`  ✓ ${m}`);
@@ -46,7 +47,7 @@ const tid = (id) => page.locator(`[data-testid="${id}"]`);
 // JPEG sintético (no es una foto real de ningún tablero)
 const jpeg = Buffer.from(await page.evaluate(() => {
   const c = document.createElement('canvas'); c.width = 3000; c.height = 2000;
-  const x = c.getContext('2d'); x.fillStyle = '#222'; x.fillRect(0, 0, 3000, 2000); x.fillStyle = '#eee'; x.font = '300px sans-serif'; x.fillText('18151', 600, 1100);
+  const x = c.getContext('2d'); x.fillStyle = '#222'; x.fillRect(0, 0, 3000, 2000); x.fillStyle = '#eee'; x.font = '200px sans-serif'; x.textAlign = 'center'; x.fillText('18151', 1500, 1090);
   return c.toDataURL('image/jpeg', 0.95).split(',')[1];
 }).catch(() => ''), 'base64');
 
@@ -57,7 +58,10 @@ async function fillFuel({ vehicle, km, liters, amount, full = true, currency, co
   await page.goto(BASE + '#/fuel');
   await page.waitForSelector('[data-view="fuel"]');
   if (vehicle) await page.locator(`[data-view="fuel"] .chips[aria-label="Vehículo"] button[data-value]`, { hasText: vehicle }).first().click();
-  if (photo && jpeg.length) await tid('dash-input').setInputFiles({ name: 'tablero.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  if (photo && jpeg.length) {
+    await tid('dash-input').setInputFiles({ name: 'tablero.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await tid('ocr-cancel').click(); // el lector se abre solo al tomar la foto; aquí se omite
+  }
   if (country) await page.locator('.chips[aria-label="País"] button', { hasText: country }).click();
   if (currency) await tid('currency').selectOption(currency);
   await tid('odo').fill(String(km));
@@ -219,6 +223,8 @@ const backup = JSON.parse(bk);
 assert.equal(backup.app, 'machina-log');
 assert.ok(backup.fuelups.length >= 6);
 if (jpeg.length) assert.ok(backup.photos.length >= 1);
+// La marca de "último respaldo" se guarda justo después de iniciar la descarga: se espera a que termine.
+await page.waitForTimeout(600);
 await page.goto(BASE + '#/');
 assert.equal(await page.locator('[data-testid="backup-reminder"]').count(), 0);
 await page.goto(BASE + '#/settings');
@@ -253,6 +259,80 @@ await page.goto(BASE + '#/history');
 assert.match(await text(), /Moto A/);
 await context.setOffline(false);
 log('los datos sobreviven a recargar y la app abre sin conexión (service worker)');
+
+
+console.log('9. Lectura del odómetro con marco guía (OCR local)');
+const pickFrame = async () => { const b = await tid('ocr-frame').boundingBox(); return b; };
+const dragFrame = async (dx, dy) => {
+  const b = await pickFrame();
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up();
+};
+const openReader = async (vehicle) => {
+  await page.goto(BASE + '#/fuel');
+  await page.waitForSelector('[data-view="fuel"]');
+  await page.locator('[data-view="fuel"] .chips[aria-label="Vehículo"] button[data-value]', { hasText: vehicle }).first().click();
+  await tid('dash-input').setInputFiles({ name: 'tablero.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await tid('ocr-dialog').waitFor();
+};
+const readNow = async () => { await tid('ocr-read').click(); await page.waitForSelector('[data-testid="ocr-result"]:not([hidden])', { timeout: 120_000 }); };
+
+await openReader('Moto A');
+assert.ok(await tid('ocr-frame').isVisible());
+await shot('ocr-frame');
+const f0 = await pickFrame();
+await dragFrame(8, 4); // mover el marco con el dedo
+const f1 = await pickFrame();
+assert.ok(Math.abs(f1.x - f0.x - 8) < 3 && Math.abs(f1.y - f0.y - 4) < 3, 'el marco sigue al dedo');
+await readNow();
+assert.equal(await tid('ocr-km').inputValue(), '18151');
+await shot('ocr-result');
+assert.match(await tid('ocr-level').innerText(), /18\.151 km/);
+log('el marco se arrastra y la lectura devuelve 18.151 (imagen sintética)');
+await tid('ocr-use').click();
+assert.equal(await tid('odo').inputValue(), '18151');
+await tid('odo').fill('18500'); // evita el aviso de km menor al anterior
+await tid('liters').fill('9'); await tid('amount').fill('11000');
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+
+await openReader('Moto A');
+const f2 = await pickFrame();
+assert.ok(Math.abs(f2.x - f1.x) < 4 && Math.abs(f2.y - f1.y) < 4, 'el marco queda recordado para el vehículo');
+log('el marco se recuerda por vehículo');
+
+await dragFrame(-f2.x + 4, -f2.y + 4); // a una zona sin números
+await tid('ocr-read').click();
+await page.waitForSelector('[data-testid="ocr-none"]', { timeout: 120_000 });
+log('en una zona sin números dice que no pudo leer (no inventa un valor)');
+await tid('ocr-adjust').click();
+await tid('ocr-cancel').click();
+assert.equal(await tid('odo').inputValue(), '', 'cancelar deja el kilometraje para escribir a mano');
+
+await openReader('Moto A');
+await context.setOffline(true);
+await readNow();
+assert.equal(await tid('ocr-km').inputValue(), '18151');
+await context.setOffline(false);
+log('la lectura funciona sin conexión (motor y modelo en caché del service worker)');
+
+await tid('ocr-auto-off').check();
+await tid('ocr-use').click();
+await tid('odo').fill('18600'); await tid('liters').fill('9'); await tid('amount').fill('11000');
+await tid('save').click(); await page.waitForSelector('[data-view="home"]');
+await page.goto(BASE + '#/fuel');
+await page.locator('[data-view="fuel"] .chips[aria-label="Vehículo"] button[data-value]', { hasText: 'Moto A' }).first().click();
+await tid('dash-input').setInputFiles({ name: 'tablero.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+await page.waitForTimeout(500);
+assert.equal(await tid('ocr-dialog').count(), 0, 'con "no abrir automáticamente" no se abre solo');
+await tid('dash-read').click();
+await tid('ocr-dialog').waitFor();
+await tid('ocr-cancel').click();
+log('"no abrir automáticamente" se respeta y el botón "Leer kilometraje" sigue disponible');
+
+await page.goto(BASE + '#/settings');
+await tid('ocr-prep').click();
+await page.waitForFunction(() => document.querySelector('[data-testid="ocr-prep-status"]')?.textContent?.startsWith('Listo'), null, { timeout: 120_000 });
+log('"Preparar lector" descarga el motor y confirma que queda disponible sin señal');
 
 assert.deepEqual(errors, [], `errores en consola:\n${errors.join('\n')}`);
 log('sin errores de consola ni excepciones');

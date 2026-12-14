@@ -1,8 +1,9 @@
 /* Service worker: la app funciona sin conexión tras la primera visita.
    - Instalación: guarda el "cascarón" y los archivos JS/CSS que referencia index.html.
    - Navegaciones: red primero, con respaldo en caché (así se actualiza al tener señal).
-   - Archivos propios: caché primero y revalidación en segundo plano. */
-const CACHE = 'machina-log-v2';
+   - Archivos propios: caché primero y revalidación en segundo plano.
+   - /ocr/ (motor y modelo de lectura): caché primero; se guardan la primera vez que se usan. */
+const CACHE = 'machina-log-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 
 async function precache() {
@@ -42,6 +43,24 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('./index.html').then((r) => r || caches.match('./'))),
+    );
+    return;
+  }
+
+  // Motor y modelo de OCR (varios MB, no cambian): caché primero, sin revalidar en cada uso.
+  if (url.pathname.includes('/ocr/')) {
+    event.respondWith(
+      caches.match(req).then(
+        (cached) =>
+          cached ||
+          fetch(req).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));
+            }
+            return res;
+          }),
+      ),
     );
     return;
   }

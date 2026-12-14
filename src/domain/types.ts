@@ -2,6 +2,14 @@ export type VehicleKind = 'auto' | 'moto';
 export type FuelGrade = '93' | '95' | '97' | 'diesel' | 'otro';
 export type CountryCode = 'CL' | 'AR' | 'OTHER';
 
+/** Región rectangular normalizada (0–1) de una foto: dónde está el odómetro en el tablero de un vehículo. */
+export interface Roi {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Entity {
   id: string;
   createdAt: string; // ISO
@@ -20,6 +28,10 @@ export interface Vehicle extends Entity {
   year?: number;
   fuel: FuelGrade;
   active: boolean;
+  /** Marco recordado para leer el odómetro en la foto del tablero (ver src/ocr). */
+  odoRoi?: Roi;
+  /** false = no abrir el lector automáticamente al tomar la foto (p. ej. tablero que el OCR no logra leer). */
+  odoAuto?: boolean;
 }
 
 export interface FuelUp extends Entity {

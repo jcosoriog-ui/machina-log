@@ -4,7 +4,7 @@ import { exportBackup, importBackup } from '../../data/backup';
 import { fuelUpsToCsv, maintenanceToCsv } from '../../domain/csv';
 import { fmtDateTime } from '../format';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 /** Comparte el archivo con la hoja nativa de iOS si puede; si no, lo descarga. */
 export async function shareOrDownload(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
@@ -110,6 +110,29 @@ export async function settingsView(): Promise<HTMLElement> {
     storage.replaceChildren(...lines.map((l) => h('p', null, l)));
     if (!lines.length) storage.textContent = 'No disponible en este navegador.';
   })();
+
+  // Lector de odómetro
+  const ocrStatus = h('p', { class: 'small', 'data-testid': 'ocr-prep-status' });
+  const prep = h('button', { class: 'btn-block', 'data-testid': 'ocr-prep' }, 'Preparar lector para usar sin señal');
+  prep.addEventListener('click', async () => {
+    prep.setAttribute('disabled', '');
+    ocrStatus.textContent = 'Descargando el lector (unos 7 MB)…';
+    try {
+      const { prepareReader } = await import('../../ocr/reader');
+      await prepareReader((p) => { ocrStatus.textContent = `${p.label} ${Math.round(p.ratio * 100)}%`; });
+      ocrStatus.textContent = 'Listo: el lector queda guardado en el teléfono y funciona sin conexión.';
+    } catch (e) {
+      ocrStatus.textContent = `No se pudo descargar: ${(e as Error).message || 'sin conexión'}. Inténtalo con señal.`;
+    } finally {
+      prep.removeAttribute('disabled');
+    }
+  });
+  root.append(
+    h('h2', null, 'Lectura del kilometraje'),
+    h('div', { class: 'card stack' },
+      h('p', { class: 'small muted' }, 'La lectura de la foto se hace en el teléfono, sin enviar nada a internet. La primera vez descarga el lector; puedes hacerlo ahora, con señal, para no depender de ella en la bomba.'),
+      prep, ocrStatus),
+  );
 
   // Notion
   root.append(

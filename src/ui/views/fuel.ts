@@ -2,6 +2,7 @@ import { chipGroup, confirmDialog, field, h, renderKeyed, toast } from '../dom';
 import { activeVehicles, data, defaultVehicleId, getRepo, lastKmMap, reload, vehicleById } from '../state';
 import { go } from '../router';
 import { photoField } from '../photo';
+import { createOdoAssist } from '../odoAssist';
 import { computeEconomy } from '../../domain/fuel';
 import { computeClp, pricePerLiter } from '../../domain/money';
 import { formatClp, formatKm, formatKmPerL, parseDecimal, parseInteger, parseKm } from '../../domain/numbers';
@@ -38,7 +39,12 @@ export async function fuelView(id?: string): Promise<HTMLElement> {
   let lon = existing?.lon;
 
   // ---- controles ----
-  const dashPhoto = photoField('Foto del tablero', repo, existing?.dashboardPhotoId, 'dash');
+  const assist = createOdoAssist({
+    getVehicle: () => { const id = vehicle.get(); return id ? vehicleById(id) : undefined; },
+    getLastKm: () => { const id = vehicle.get(); return id ? lastKmMap().get(id) : undefined; },
+    setKm: (km) => { odo.value = String(km); odo.dispatchEvent(new Event('input')); },
+  });
+  const dashPhoto = photoField('Foto del tablero', repo, existing?.dashboardPhotoId, 'dash', { onSource: (b, auto) => void assist.open(b, auto) });
   const vehicle = chipGroup<string>(
     vehicleOptions.map((v) => ({ value: v.id, label: v.name })),
     existing?.vehicleId ?? defaultVehicleId(),
@@ -222,6 +228,7 @@ export async function fuelView(id?: string): Promise<HTMLElement> {
     try {
       const dashboardPhotoId = await dashPhoto.commit(repo);
       const receiptPhotoId = await receipt.commit(repo);
+      await assist.persist(repo, vehicleById(vId));
       await repo.saveFuelUp({
         ...existing,
         vehicleId: vId,

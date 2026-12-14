@@ -2,6 +2,7 @@ import { chipGroup, confirmDialog, field, h, renderKeyed, toast } from '../dom';
 import { activeVehicles, data, defaultVehicleId, getRepo, lastKmMap, reload, vehicleById } from '../state';
 import { go } from '../router';
 import { photoField } from '../photo';
+import { createOdoAssist } from '../odoAssist';
 import { formatClp, formatKm, parseInteger, parseKm } from '../../domain/numbers';
 import { odometerIssueMessage } from '../odometer';
 import { checkOdometer, suggestVehicleForKm } from '../../domain/vehicles';
@@ -20,7 +21,12 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
     ? [...vehicles, vehicleById(existing.vehicleId)!]
     : vehicles;
 
-  const dashPhoto = photoField('Foto del tablero', repo, existing?.dashboardPhotoId, 'mdash');
+  const assist = createOdoAssist({
+    getVehicle: () => { const id = vehicle.get(); return id ? vehicleById(id) : undefined; },
+    getLastKm: () => { const id = vehicle.get(); return id ? lastKmMap().get(id) : undefined; },
+    setKm: (km) => { odo.value = String(km); odo.dispatchEvent(new Event('input')); },
+  });
+  const dashPhoto = photoField('Foto del tablero', repo, existing?.dashboardPhotoId, 'mdash', { onSource: (b, auto) => void assist.open(b, auto) });
   const invoicePhoto = photoField('Foto de la factura o boleta', repo, existing?.invoicePhotoId, 'invoice');
   const vehicle = chipGroup<string>(vehicleOptions.map((v) => ({ value: v.id, label: v.name })), existing?.vehicleId ?? defaultVehicleId(), () => update(), 'Vehículo');
   const odo = h('input', { type: 'text', inputmode: 'numeric', class: 'big', autocomplete: 'off', placeholder: '0', value: existing ? String(existing.odometerKm) : '', 'data-testid': 'm-odo' });
@@ -100,6 +106,7 @@ export async function maintenanceView(id?: string): Promise<HTMLElement> {
     try {
       const dashboardPhotoId = await dashPhoto.commit(repo);
       const invoicePhotoId = await invoicePhoto.commit(repo);
+      await assist.persist(repo, vehicleById(vId));
       await repo.saveMaintenance({
         ...existing,
         vehicleId: vId, at, odometerKm: km, kind: k, costClp: c,

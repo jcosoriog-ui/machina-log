@@ -50,9 +50,19 @@ export interface PhotoField {
   hasPhoto(): boolean;
 }
 
-export function photoField(label: string, repo: Repo, existingId: string | undefined, testId: string): PhotoField {
+export interface PhotoFieldOptions {
+  /**
+   * Si se entrega, la foto sirve para leer el kilometraje: se llama con el archivo a leer
+   * (`auto` = recién tomado; si no, el usuario pulsó "Leer kilometraje").
+   * Para fotos nuevas se usa el original (más resolución que la copia comprimida que se guarda).
+   */
+  onSource?: (blob: Blob, auto: boolean) => void;
+}
+
+export function photoField(label: string, repo: Repo, existingId: string | undefined, testId: string, opts: PhotoFieldOptions = {}): PhotoField {
   let currentId = existingId;
   let pending: Blob | undefined;
+  let pendingOriginal: Blob | undefined;
   let removed = false;
 
   const box = h('div', { class: 'photo-box' });
@@ -71,9 +81,15 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
     const thumb = src ? h('img', { src, alt: label }) : h('div', { class: 'photo-empty' }, 'Sin foto');
     const pick = h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, icon('camera'), src ? 'Otra foto' : 'Tomar foto');
     const actions: Node[] = [pick, h('button', { type: 'button', onclick: () => gallery.click() }, 'Galería')];
+    if (src && opts.onSource) {
+      actions.push(h('button', { type: 'button', 'data-testid': `${testId}-read`, onclick: async () => {
+        const blob = pendingOriginal ?? pending ?? (currentId ? (await repo.getPhoto(currentId))?.blob : undefined);
+        if (blob) opts.onSource!(blob, false);
+      } }, 'Leer kilometraje'));
+    }
     if (src) {
       actions.push(
-        h('button', { type: 'button', onclick: () => { pending = undefined; removed = true; void render(); } }, 'Quitar'),
+        h('button', { type: 'button', onclick: () => { pending = undefined; pendingOriginal = undefined; removed = true; void render(); } }, 'Quitar'),
       );
     }
     box.append(thumb, h('div', { class: 'row wrap' }, ...actions));
@@ -84,9 +100,11 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
       const f = el.files?.[0];
       if (!f) return;
       pending = await compressImage(f);
+      pendingOriginal = f;
       removed = false;
       el.value = '';
       await render();
+      opts.onSource?.(f, true);
     });
   }
   void render();
@@ -98,6 +116,7 @@ export function photoField(label: string, repo: Repo, existingId: string | undef
       if (pending) {
         currentId = await r.savePhoto(pending);
         pending = undefined;
+        pendingOriginal = undefined;
         removed = false;
       } else if (removed) {
         currentId = undefined;
