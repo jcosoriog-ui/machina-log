@@ -4,7 +4,7 @@ import { exportBackup, importBackup } from '../../data/backup';
 import { fuelUpsToCsv, maintenanceToCsv } from '../../domain/csv';
 import { fmtDateTime } from '../format';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 /** Comparte el archivo con la hoja nativa de iOS si puede; si no, lo descarga. */
 export async function shareOrDownload(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
@@ -41,10 +41,18 @@ export async function settingsView(): Promise<HTMLElement> {
   for (const v of data.vehicles) {
     ul.append(h('li', null, h('a', { href: `#/vehicle/${v.id}`, 'data-testid': `edit-${v.name}` },
       h('div', { class: 'row' }, h('span', { class: 'title grow' }, v.name), v.active ? null : h('span', { class: 'badge' }, 'Archivado')),
-      h('div', { class: 'meta' }, [v.kind === 'moto' ? 'Moto' : 'Auto', v.model, v.plate].filter(Boolean).join(' · ')))));
+      h('div', { class: 'meta' }, [v.kind === 'moto' ? 'Moto' : 'Auto', v.model].filter(Boolean).join(' · ')))));
   }
   vcard.append(ul, h('a', { class: 'btn btn-block', href: '#/vehicle/new', style: 'margin-top:8px', 'data-testid': 'add-vehicle' }, 'Agregar vehículo'));
   root.append(vcard);
+
+  // Administración de registros
+  root.append(
+    h('h2', null, 'Administrar registros'),
+    h('div', { class: 'card stack' },
+      h('p', { class: 'small muted' }, 'Para eliminar un registro que ingresaste por error (vehículo equivocado, dato mal escrito). También puedes corregirlo con Editar.'),
+      h('a', { class: 'btn btn-block', href: '#/admin', 'data-testid': 'open-admin' }, `Ver y eliminar registros (${data.fuelups.length + data.maint.length})`)),
+  );
 
   // Respaldo
   root.append(h('h2', null, 'Respaldo y exportación'));

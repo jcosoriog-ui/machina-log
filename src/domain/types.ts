@@ -23,7 +23,6 @@ export interface Entity {
 export interface Vehicle extends Entity {
   name: string;
   kind: VehicleKind;
-  plate?: string;
   model?: string;
   year?: number;
   fuel: FuelGrade;
