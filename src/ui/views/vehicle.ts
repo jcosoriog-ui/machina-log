@@ -11,7 +11,6 @@ export async function vehicleView(id?: string): Promise<HTMLElement> {
 
   const name = h('input', { type: 'text', value: existing?.name ?? '', placeholder: 'Ej.: Moto Tenere', 'data-testid': 'v-name', autocomplete: 'off' });
   const kind = chipGroup<VehicleKind>([{ value: 'auto', label: 'Auto' }, { value: 'moto', label: 'Moto' }], existing?.kind ?? 'moto', undefined, 'Tipo');
-  const plate = h('input', { type: 'text', value: existing?.plate ?? '', autocapitalize: 'characters', autocomplete: 'off', 'data-testid': 'v-plate' });
   const model = h('input', { type: 'text', value: existing?.model ?? '', placeholder: 'Marca y modelo', autocomplete: 'off', 'data-testid': 'v-model' });
   const year = h('input', { type: 'text', inputmode: 'numeric', value: existing?.year ?? '', autocomplete: 'off', 'data-testid': 'v-year' });
   const fuel = chipGroup<FuelGrade>(
@@ -40,7 +39,6 @@ export async function vehicleView(id?: string): Promise<HTMLElement> {
       kind: kind.get() ?? 'moto',
       fuel: fuel.get() ?? '95',
       active: existing?.active ?? true,
-      plate: plate.value.trim().toUpperCase() || undefined,
       model: model.value.trim() || undefined,
       year: y,
     };
@@ -61,7 +59,6 @@ export async function vehicleView(id?: string): Promise<HTMLElement> {
     field('Nombre', name),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Tipo'), kind.el),
     field('Marca y modelo', model),
-    field('Patente (opcional)', plate),
     field('Año (opcional)', year),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Combustible habitual'), fuel.el),
     error,

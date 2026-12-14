@@ -88,7 +88,7 @@ export async function homeView(): Promise<HTMLElement> {
         h(
           'div',
           { class: 'row' },
-          h('div', { class: 'grow' }, h('h3', null, v.name), h('div', { class: 'muted small' }, [v.kind === 'moto' ? 'Moto' : 'Auto', v.model, v.plate].filter(Boolean).join(' · '))),
+          h('div', { class: 'grow' }, h('h3', null, v.name), h('div', { class: 'muted small' }, [v.kind === 'moto' ? 'Moto' : 'Auto', v.model].filter(Boolean).join(' · '))),
           h('a', { href: `#/vehicle/${v.id}`, class: 'small' }, 'Editar'),
         ),
         h('div', { class: 'km' }, km !== undefined ? formatKm(km) : 'Sin registros'),

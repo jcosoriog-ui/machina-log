@@ -9,13 +9,14 @@ import { maintenanceView } from './ui/views/maintenance';
 import { historyView } from './ui/views/history';
 import { settingsView } from './ui/views/settings';
 import { vehicleView } from './ui/views/vehicle';
+import { adminView } from './ui/views/admin';
 
 const TABS = [
   { hash: '#/', label: 'Inicio', icon: 'home', match: /^#\/?$/ },
   { hash: '#/fuel', label: 'Combustible', icon: 'fuel', match: /^#\/fuel/ },
   { hash: '#/maint', label: 'Mantención', icon: 'wrench', match: /^#\/maint/ },
   { hash: '#/history', label: 'Historial', icon: 'list', match: /^#\/history/ },
-  { hash: '#/settings', label: 'Ajustes', icon: 'gear', match: /^#\/(settings|vehicle)/ },
+  { hash: '#/settings', label: 'Ajustes', icon: 'gear', match: /^#\/(settings|vehicle|admin)/ },
 ] as const;
 
 async function route(): Promise<HTMLElement> {
@@ -26,6 +27,7 @@ async function route(): Promise<HTMLElement> {
     case 'maint': return maintenanceView(b);
     case 'history': return historyView();
     case 'settings': return settingsView();
+    case 'admin': return adminView();
     case 'vehicle': return vehicleView(b === 'new' ? undefined : b);
     default: return homeView();
   }

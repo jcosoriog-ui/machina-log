@@ -128,3 +128,13 @@ body.no-scroll { overflow: hidden; }
 .ocr-handle { position: absolute; width: 28px; height: 28px; background: #ffd60a; border-radius: 50%; border: 3px solid #000; touch-action: none; }
 .ocr-handle.nw { left: -14px; top: -14px; } .ocr-handle.ne { right: -14px; top: -14px; }
 .ocr-handle.sw { left: -14px; bottom: -14px; } .ocr-handle.se { right: -14px; bottom: -14px; }
+
+/* ---- Administrar registros ---- */
+.admin-list { list-style: none; margin: 0; padding: 0; }
+.admin-list li { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.admin-list li:last-child { border-bottom: 0; }
+.admin-list .title { font-weight: 600; }
+.admin-list .meta { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.admin-actions { display: flex; flex-direction: column; gap: 6px; }
+.admin-actions .btn, .admin-actions button { padding: 8px 12px; min-height: 0; text-align: center; }
+.sheet p { white-space: pre-line; }
