@@ -66,3 +66,13 @@ En el iPhone: abrir la URL en Safari → Compartir → "Agregar a inicio". Insta
 3. **Tipo de cambio automático**, una vez verificada la fuente (Banco Central de Chile u otra) y su cobertura del peso argentino.
 4. **Prueba en iPhone real**: cámara, ubicación, persistencia de datos y comportamiento como app instalada en iOS 27.
 5. Detección de estación y país con OpenStreetMap: probada solo con respuestas simuladas, no contra el servicio real.
+
+
+## Publicación en GitHub Pages
+
+El flujo `.github/workflows/pages.yml` construye y publica `dist/` al actualizarse `main`. Pasos, una sola vez:
+
+1. GitHub Pages en el plan Free solo funciona con repositorios **públicos** (documentación de GitHub); el código no contiene datos personales ni fotos, pero el historial de commits muestra el correo de los autores.
+2. Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
+3. Integrar la rama de trabajo en `main` (la app queda en `https://<usuario>.github.io/machina-log/`).
+4. En el iPhone: abrir esa dirección en Safari → Compartir → *Añadir a pantalla de inicio*.
